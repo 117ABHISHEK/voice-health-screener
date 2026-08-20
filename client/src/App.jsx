@@ -1,19 +1,86 @@
+import { useEffect, useRef } from "react";
+
 import CallControls from "./components/CallControls";
 import HealthReport from "./components/HealthReport";
 import StatusBadge from "./components/StatusBadge";
 import Transcript from "./components/Transcript";
+
+import { useAudioRecorder } from "./hooks/useAudioRecorder";
 import { useWebSocket } from "./hooks/useWebSocket";
 
 import "./App.css";
 
 function App() {
+  const stoppingCallRef = useRef(false);
+
   const {
     connectionStatus,
     callStatus,
     messages,
     startCall,
     endCall,
+    sendAudioChunk,
   } = useWebSocket();
+
+  const {
+    isRecording,
+    error: recorderError,
+    startRecording,
+    stopRecording,
+  } = useAudioRecorder();
+
+  useEffect(() => {
+    if (callStatus !== "LISTENING") {
+      return;
+    }
+
+    if (stoppingCallRef.current) {
+      return;
+    }
+
+    if (isRecording) {
+      return;
+    }
+
+    startRecording(sendAudioChunk);
+  }, [
+    callStatus,
+    isRecording,
+    sendAudioChunk,
+    startRecording,
+  ]);
+
+  const handleStartCall = () => {
+    if (connectionStatus !== "CONNECTED") {
+      return;
+    }
+
+    stoppingCallRef.current = false;
+
+    startCall();
+  };
+
+  const handleEndCall = async () => {
+    if (stoppingCallRef.current) {
+      return;
+    }
+
+    stoppingCallRef.current = true;
+
+    await stopRecording();
+
+    endCall();
+  };
+
+  const displayedMessages = recorderError
+    ? [
+        ...messages,
+        {
+          type: "error",
+          text: recorderError,
+        },
+      ]
+    : messages;
 
   return (
     <div className="app">
@@ -43,17 +110,23 @@ function App() {
               about your health concerns.
             </p>
 
-            <StatusBadge status={callStatus} />
+            <StatusBadge
+              status={
+                isRecording
+                  ? "LISTENING"
+                  : callStatus
+              }
+            />
 
             <CallControls
               callStatus={callStatus}
               connectionStatus={connectionStatus}
-              onStartCall={startCall}
-              onEndCall={endCall}
+              onStartCall={handleStartCall}
+              onEndCall={handleEndCall}
             />
           </section>
 
-          <Transcript messages={messages} />
+          <Transcript messages={displayedMessages} />
 
           <HealthReport report={null} />
         </main>

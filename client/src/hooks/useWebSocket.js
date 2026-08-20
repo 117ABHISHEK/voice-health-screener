@@ -9,43 +9,57 @@ export function useWebSocket() {
   const [callStatus, setCallStatus] = useState("IDLE");
   const [messages, setMessages] = useState([]);
 
-  /*
-   * Add a message to the call activity.
-   *
-   * Declared before useEffect so React's Hooks ESLint
-   * rules can correctly track the dependency.
-   */
   const addMessage = useCallback((message) => {
     setMessages((previous) => [...previous, message]);
   }, []);
 
-  /*
-   * Send a message through the WebSocket.
-   */
   const sendMessage = useCallback((payload) => {
     if (!socketRef.current) {
       console.error("WebSocket is not initialized");
-      return;
+      return false;
     }
 
     if (socketRef.current.readyState !== WebSocket.OPEN) {
       console.error("WebSocket is not connected");
-      return;
+      return false;
     }
 
     socketRef.current.send(JSON.stringify(payload));
+
+    return true;
   }, []);
 
-  /*
-   * Establish WebSocket connection.
-   */
+  const sendAudioChunk = useCallback(async (audioBlob) => {
+    if (!socketRef.current) {
+      console.error("WebSocket is not initialized");
+      return false;
+    }
+
+    if (socketRef.current.readyState !== WebSocket.OPEN) {
+      console.error("WebSocket is not connected");
+      return false;
+    }
+
+    try {
+      const audioBuffer = await audioBlob.arrayBuffer();
+
+      socketRef.current.send(audioBuffer);
+
+      return true;
+    } catch (error) {
+      console.error("Failed to send audio chunk:", error);
+
+      return false;
+    }
+  }, []);
+
   useEffect(() => {
     const socket = new WebSocket(WS_URL);
 
     socketRef.current = socket;
 
     socket.onopen = () => {
-      console.log("🔌 WebSocket connected");
+      console.log("WebSocket connected");
 
       setConnectionStatus("CONNECTED");
     };
@@ -54,7 +68,7 @@ export function useWebSocket() {
       try {
         const data = JSON.parse(event.data);
 
-        console.log("📩 Server event:", data);
+        console.log("Server event:", data);
 
         switch (data.event) {
           case "CONNECTED":
@@ -69,6 +83,12 @@ export function useWebSocket() {
               text: data.message,
             });
 
+            break;
+
+          case "AUDIO_RECEIVED":
+            console.log(
+              `Audio chunk received by server: ${data.chunkNumber}`
+            );
             break;
 
           case "CALL_ENDED":
@@ -112,13 +132,13 @@ export function useWebSocket() {
     };
 
     socket.onerror = (error) => {
-      console.error("❌ WebSocket error:", error);
+      console.error("WebSocket error:", error);
 
       setConnectionStatus("ERROR");
     };
 
     socket.onclose = () => {
-      console.log("🔌 WebSocket disconnected");
+      console.log("WebSocket disconnected");
 
       setConnectionStatus("DISCONNECTED");
     };
@@ -129,22 +149,20 @@ export function useWebSocket() {
     };
   }, [addMessage]);
 
-  /*
-   * Start health screening call.
-   */
   const startCall = useCallback(() => {
-    sendMessage({
+    const sent = sendMessage({
       event: "START_CALL",
     });
+
+    return sent;
   }, [sendMessage]);
 
-  /*
-   * End health screening call.
-   */
   const endCall = useCallback(() => {
-    sendMessage({
+    const sent = sendMessage({
       event: "END_CALL",
     });
+
+    return sent;
   }, [sendMessage]);
 
   return {
@@ -153,5 +171,6 @@ export function useWebSocket() {
     messages,
     startCall,
     endCall,
+    sendAudioChunk,
   };
 }

@@ -1,24 +1,66 @@
-import { useRef, useState } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+} from "react";
 
 export function useAudioRecorder() {
   const mediaRecorderRef = useRef(null);
   const streamRef = useRef(null);
 
   const [isRecording, setIsRecording] = useState(false);
+  const [error, setError] = useState(null);
 
-  const startRecording = async (onAudioChunk) => {
+  const stopMicrophoneTracks = useCallback(() => {
+    if (!streamRef.current) {
+      return;
+    }
+
+    streamRef.current.getTracks().forEach((track) => {
+      track.stop();
+    });
+
+    streamRef.current = null;
+  }, []);
+
+  const startRecording = useCallback(async (onAudioChunk) => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-      });
+      setError(null);
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error(
+          "Your browser does not support microphone access."
+        );
+      }
+
+      const stream =
+        await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
 
       streamRef.current = stream;
 
-      const mimeType = MediaRecorder.isTypeSupported(
-        "audio/webm;codecs=opus"
-      )
-        ? "audio/webm;codecs=opus"
-        : "audio/webm";
+      let mimeType = "audio/webm";
+
+      if (
+        MediaRecorder.isTypeSupported(
+          "audio/webm;codecs=opus"
+        )
+      ) {
+        mimeType = "audio/webm;codecs=opus";
+      } else if (
+        MediaRecorder.isTypeSupported("audio/webm")
+      ) {
+        mimeType = "audio/webm";
+      } else {
+        throw new Error(
+          "Your browser does not support a compatible audio format."
+        );
+      }
 
       const mediaRecorder = new MediaRecorder(stream, {
         mimeType,
@@ -27,38 +69,98 @@ export function useAudioRecorder() {
       mediaRecorderRef.current = mediaRecorder;
 
       mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0 && onAudioChunk) {
+        if (event.data.size === 0) {
+          return;
+        }
+
+        if (onAudioChunk) {
           onAudioChunk(event.data);
         }
+      };
+
+      mediaRecorder.onerror = (event) => {
+        console.error(
+          "MediaRecorder error:",
+          event.error
+        );
+
+        setError(
+          event.error?.message ||
+            "Audio recording failed."
+        );
+      };
+
+      mediaRecorder.onstop = () => {
+        setIsRecording(false);
       };
 
       mediaRecorder.start(500);
 
       setIsRecording(true);
-    } catch (error) {
-      console.error("Microphone access failed:", error);
+
+      console.log("Microphone recording started");
+    } catch (err) {
+      console.error(
+        "Microphone access failed:",
+        err
+      );
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to access microphone."
+      );
+
+      setIsRecording(false);
     }
-  };
+  }, []);
 
-  const stopRecording = () => {
-    if (mediaRecorderRef.current) {
-      mediaRecorderRef.current.stop();
-      mediaRecorderRef.current = null;
-    }
+  const stopRecording = useCallback(() => {
+    return new Promise((resolve) => {
+      const recorder = mediaRecorderRef.current;
 
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => {
-        track.stop();
-      });
+      if (!recorder) {
+        stopMicrophoneTracks();
+        setIsRecording(false);
+        resolve();
+        return;
+      }
 
-      streamRef.current = null;
-    }
+      const handleStop = () => {
+        recorder.removeEventListener(
+          "stop",
+          handleStop
+        );
 
-    setIsRecording(false);
-  };
+        mediaRecorderRef.current = null;
+
+        stopMicrophoneTracks();
+
+        setIsRecording(false);
+
+        console.log(
+          "Microphone recording stopped"
+        );
+
+        resolve();
+      };
+
+      recorder.addEventListener(
+        "stop",
+        handleStop
+      );
+
+      if (recorder.state !== "inactive") {
+        recorder.stop();
+      } else {
+        handleStop();
+      }
+    });
+  }, [stopMicrophoneTracks]);
 
   return {
     isRecording,
+    error,
     startRecording,
     stopRecording,
   };
