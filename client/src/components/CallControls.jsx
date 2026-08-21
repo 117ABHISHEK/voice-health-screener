@@ -8,7 +8,7 @@ function CallControls({
 }) {
   const canStart =
     connectionStatus === "CONNECTED" &&
-    callStatus === "IDLE";
+    (callStatus === "IDLE" || callStatus === "ENDED");
 
   const canFinishTurn =
     callStatus === "LISTENING" &&
@@ -26,7 +26,7 @@ function CallControls({
         onClick={onStartCall}
         disabled={!canStart}
       >
-        Start Call
+        {callStatus === "ENDED" ? "Start New Call" : "Start Call"}
       </button>
 
       <button

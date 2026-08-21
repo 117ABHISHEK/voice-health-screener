@@ -17,10 +17,12 @@ function App() {
     connectionStatus,
     callStatus,
     messages,
+    report,
+    reportPending,
     startCall,
     endCall,
     endTurn,
-    sendAudioChunk,
+    sendAudio,
   } = useWebSocket();
 
   const {
@@ -30,32 +32,18 @@ function App() {
     stopRecording,
   } = useAudioRecorder();
 
+  // Re-arm the microphone whenever it's the user's turn to speak.
   useEffect(() => {
     if (callStatus !== "LISTENING") {
       return;
     }
 
-    if (stoppingCallRef.current) {
+    if (stoppingCallRef.current || isRecording) {
       return;
     }
 
-    if (isRecording) {
-      return;
-    }
-
-    startRecording(sendAudioChunk);
-  }, [
-    callStatus,
-    isRecording,
-    sendAudioChunk,
-    startRecording,
-  ]);
-
-  const handleEndTurn = async () => {
-    await stopRecording();
-
-    endTurn();
-  };
+    startRecording();
+  }, [callStatus, isRecording, startRecording]);
 
   const handleStartCall = () => {
     if (connectionStatus !== "CONNECTED") {
@@ -63,8 +51,18 @@ function App() {
     }
 
     stoppingCallRef.current = false;
-
     startCall();
+  };
+
+  const handleEndTurn = async () => {
+    // Stop the mic, encode the turn to WAV, ship it, then close the turn.
+    const wav = await stopRecording();
+
+    if (wav) {
+      sendAudio(wav);
+    }
+
+    endTurn();
   };
 
   const handleEndCall = async () => {
@@ -73,57 +71,43 @@ function App() {
     }
 
     stoppingCallRef.current = true;
-
     await stopRecording();
-
     endCall();
   };
 
   const displayedMessages = recorderError
-    ? [
-      ...messages,
-      {
-        type: "error",
-        text: recorderError,
-      },
-    ]
+    ? [...messages, { type: "error", text: recorderError }]
     : messages;
+
+  const liveStatus = isRecording ? "LISTENING" : callStatus;
 
   return (
     <div className="app">
       <div className="container">
         <header className="header">
-          <div>
+          <div className="brand-block">
             <div className="brand">HealthAI</div>
-
-            <p className="subtitle">
-              AI Health Screening Assistant
-            </p>
+            <p className="subtitle">AI Health Screening Assistant</p>
           </div>
 
           <StatusBadge status={connectionStatus} />
         </header>
 
-        <main>
+        <main className="main">
           <section className="call-card">
-            <div className="ai-avatar">
+            <div className={`ai-avatar ${liveStatus.toLowerCase()}`}>
               <span>AI</span>
             </div>
 
             <h1>Health Intake Assistant</h1>
 
             <p className="description">
-              Have a short conversation with an AI assistant
-              about your health concerns.
+              Have a short spoken conversation about your health concern. The
+              assistant asks one question at a time; click{" "}
+              <strong>Finish Speaking</strong> after each answer.
             </p>
 
-            <StatusBadge
-              status={
-                isRecording
-                  ? "LISTENING"
-                  : callStatus
-              }
-            />
+            <StatusBadge status={liveStatus} />
 
             <CallControls
               callStatus={callStatus}
@@ -137,7 +121,7 @@ function App() {
 
           <Transcript messages={displayedMessages} />
 
-          <HealthReport report={null} />
+          <HealthReport report={report} pending={reportPending} />
         </main>
       </div>
     </div>
