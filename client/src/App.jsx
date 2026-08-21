@@ -19,6 +19,7 @@ function App() {
     messages,
     startCall,
     endCall,
+    endTurn,
     sendAudioChunk,
   } = useWebSocket();
 
@@ -50,6 +51,12 @@ function App() {
     startRecording,
   ]);
 
+  const handleEndTurn = async () => {
+    await stopRecording();
+
+    endTurn();
+  };
+
   const handleStartCall = () => {
     if (connectionStatus !== "CONNECTED") {
       return;
@@ -74,12 +81,12 @@ function App() {
 
   const displayedMessages = recorderError
     ? [
-        ...messages,
-        {
-          type: "error",
-          text: recorderError,
-        },
-      ]
+      ...messages,
+      {
+        type: "error",
+        text: recorderError,
+      },
+    ]
     : messages;
 
   return (
@@ -121,7 +128,9 @@ function App() {
             <CallControls
               callStatus={callStatus}
               connectionStatus={connectionStatus}
+              isRecording={isRecording}
               onStartCall={handleStartCall}
+              onEndTurn={handleEndTurn}
               onEndCall={handleEndCall}
             />
           </section>

@@ -1,14 +1,18 @@
 function CallControls({
   callStatus,
   connectionStatus,
+  isRecording,
   onStartCall,
+  onEndTurn,
   onEndCall,
 }) {
   const canStart =
     connectionStatus === "CONNECTED" &&
-    callStatus !== "LISTENING" &&
-    callStatus !== "THINKING" &&
-    callStatus !== "SPEAKING";
+    callStatus === "IDLE";
+
+  const canFinishTurn =
+    callStatus === "LISTENING" &&
+    isRecording;
 
   const canEnd =
     callStatus === "LISTENING" ||
@@ -23,6 +27,14 @@ function CallControls({
         disabled={!canStart}
       >
         Start Call
+      </button>
+
+      <button
+        className="finish-turn-button"
+        onClick={onEndTurn}
+        disabled={!canFinishTurn}
+      >
+        Finish Speaking
       </button>
 
       <button

@@ -84,11 +84,22 @@ export function useWebSocket() {
             });
 
             break;
+          case "TRANSCRIPT_UPDATE":
+            if (data.text) {
+              addMessage({
+                type: "user",
+                text: data.text,
+              });
+            }
+
+            break;
+
+          case "STATUS":
+            setCallStatus(data.status);
+            break;
 
           case "AUDIO_RECEIVED":
-            console.log(
-              `Audio chunk received by server: ${data.chunkNumber}`
-            );
+            console.log(`Audio chunk received by server: ${data.chunkNumber}`);
             break;
 
           case "CALL_ENDED":
@@ -118,16 +129,10 @@ export function useWebSocket() {
             break;
 
           default:
-            console.log(
-              "Unhandled server event:",
-              data.event
-            );
+            console.log("Unhandled server event:", data.event);
         }
       } catch (error) {
-        console.error(
-          "Failed to parse WebSocket message:",
-          error
-        );
+        console.error("Failed to parse WebSocket message:", error);
       }
     };
 
@@ -157,6 +162,12 @@ export function useWebSocket() {
     return sent;
   }, [sendMessage]);
 
+  const endTurn = useCallback(() => {
+    return sendMessage({
+      event: "END_TURN",
+    });
+  }, [sendMessage]);
+
   const endCall = useCallback(() => {
     const sent = sendMessage({
       event: "END_CALL",
@@ -171,6 +182,7 @@ export function useWebSocket() {
     messages,
     startCall,
     endCall,
+    endTurn,
     sendAudioChunk,
   };
 }
